@@ -6,29 +6,21 @@ This repository contains the Python implementation of a variational graph autoen
 
 For each gene, the node feature vector consists of three components:
 
-$$
-\mathbf{x}_i =
-\left[
-\log_2 FC_i,\,
--\log_{10}(P_{\mathrm{adj},i}),\,
-E_i
-\right]
-$$
+```
+x_i = [log2(FC_i), -log10(P_adj,i), E_i]
+```
 
-where $E_i$ denotes normalized gene expression abundance. Adjusted P values are clipped to a minimum of $10^{-300}$ before logarithmic transformation. All node features are standardized using z-score normalization.
+where E_i denotes normalized gene expression abundance. Adjusted P values are clipped to a minimum of 1e-300 before logarithmic transformation. All node features are standardized using z-score normalization.
 
 ## 2. Biological significance score
 
-The biological significance score of gene $i$ is defined as:
+The biological significance score of gene i is defined as:
 
-$$
-B_i =
-\frac{
-\operatorname{MinMax}(|\log_2 FC_i|)
-+
-\operatorname{MinMax}(-\log_{10}P_{\mathrm{adj},i})
-}{2}
-$$
+```
+B_i = [MinMax(|log2(FC_i)|) + MinMax(-log10(P_adj,i))] / 2
+```
+
+where MinMax represents min–max normalization across all genes. This score integrates the magnitude and statistical significance of differential expression.
 
 ## 3. PPI graph construction
 
@@ -42,15 +34,16 @@ An inner-product decoder is used to reconstruct the PPI network.
 
 The training objective is defined as:
 
-$$
-\mathcal{L}_{\mathrm{total}}
-=
-\mathcal{L}_{\mathrm{recon}}
-+
-\frac{1}{N}\mathcal{L}_{\mathrm{KL}}
-$$
+```
+L_total = L_recon + (1/N) * L_KL
+```
 
-where $N$ denotes the number of nodes in the graph and $\mathcal{L}_{\mathrm{KL}}$ is the KL loss returned by the PyTorch Geometric VGAE implementation.
+where:
+
+- L_total: total training loss.
+- L_recon: graph reconstruction loss.
+- L_KL: KL divergence loss returned by the PyTorch Geometric VGAE implementation.
+- N: number of nodes in the graph.
 
 ### Model configuration
 
@@ -71,51 +64,93 @@ where $N$ denotes the number of nodes in the graph and $\mathcal{L}_{\mathrm{KL}
 
 Attention coefficients are extracted from the first GAT layer and averaged across attention heads:
 
-$$
-\bar{\alpha}_{i\rightarrow j}
-=
-\frac{1}{H}
-\sum_{h=1}^{H}
-\alpha_{i\rightarrow j}^{(h)}
-$$
+```
+alpha_mean(i,j) = (1/H) * SUM[alpha_h(i,j), h = 1,...,H]
+```
 
-where $H$ denotes the number of attention heads.
+where:
+
+- alpha_h(i,j): attention coefficient of the directed edge from gene i to gene j in attention head h.
+- H: number of attention heads.
+- alpha_mean(i,j): attention coefficient averaged across all attention heads.
 
 After excluding self-loops, the contribution of each directed edge is calculated as:
 
-$$
-C_{i\rightarrow j}
-=
-\bar{\alpha}_{i\rightarrow j}B_j
-$$
+```
+C(i,j) = alpha_mean(i,j) * B_j
+```
+
+where B_j represents the biological significance score of the target gene j.
 
 The final gene prioritization score is calculated by summing the contributions of all outgoing edges:
 
-$$
-S_i =
-\sum_{j\in\mathcal{N}(i),\,j\ne i}
-\bar{\alpha}_{i\rightarrow j}B_j
-$$
+```
+S_i = SUM[alpha_mean(i,j) * B_j]
+```
 
-Genes are ranked in descending order according to $S_i$.
+The summation is performed over all outgoing edges from gene i, excluding self-loops.
+
+Genes are ranked in descending order according to S_i.
 
 ## 6. Input files
 
-- `node_features.xlsx`: gene symbols, log2 fold changes, adjusted P values, and normalized expression abundance.
-- `ppi_edges.xlsx`: source and target genes of PPI interactions.
+### node_features.xlsx
 
-## 7. Running the analysis
+The node feature file should contain the following columns:
+
+| Column name | Description |
+|---|---|
+| gene_symbol | Gene symbol |
+| logFC | Log2 fold change |
+| pvalue | Adjusted P value |
+| expression | Normalized expression abundance |
+
+Note that the pvalue column must contain adjusted P values rather than raw P values or logarithmically transformed values.
+
+### ppi_edges.xlsx
+
+The PPI interaction file should contain the following columns:
+
+| Column name | Description |
+|---|---|
+| source | Source gene symbol |
+| target | Target gene symbol |
+
+## 7. Software dependencies
+
+The graph-learning framework was implemented in Python using the following packages:
+
+- NumPy
+- pandas
+- scikit-learn
+- PyTorch
+- PyTorch Geometric
+- openpyxl
+
+## 8. Running the analysis
+
+Place the required input files in the same directory as the Python script.
+
+Run the following command:
 
 ```bash
 python vgae_gat_gene_prioritization.py
 ```
 
-## 8. Output files
+## 9. Output files
 
-- `GAT_Results_Table.csv`: gene prioritization scores and rankings.
-- `GAT_Network_Edges.csv`: edge-level attention weights and contributions.
-- `GAT_Training_Loss.csv`: model training history.
+The analysis generates the following output files:
 
-## 9. License
+- GAT_Results_Table.csv: gene prioritization scores and rankings.
+- GAT_Network_Edges.csv: edge-level attention weights and contributions.
+- GAT_Training_Loss.csv: model training history.
 
-See the LICENSE file for details.
+## 10. Code availability
+
+The source code used for graph attention-based gene prioritization in this study is provided in:
+
+`vgae_gat_gene_prioritization.py`
+
+## 11. License
+
+This project is distributed under the Apache License 2.0. See the LICENSE file for details.
